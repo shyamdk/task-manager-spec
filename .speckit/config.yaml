@@ -1,0 +1,106 @@
+# SpecKit Configuration for Task Manager SDD
+# This configuration enables spec-driven development workflows
+
+project:
+  name: task-manager
+  version: 1.0.0
+  description: Task Management System with OCI Integration
+
+# Specification sources
+specs:
+  root: ./spec
+  contracts: ./contracts
+  infrastructure: ./infrastructure
+
+# Code generation targets
+generation:
+  backend:
+    framework: fastapi
+    language: python
+    output: ./generated/backend
+    templates: ./.speckit/templates/backend
+
+  frontend:
+    framework: streamlit
+    language: python
+    output: ./generated/frontend
+    templates: ./.speckit/templates/frontend
+
+  infrastructure:
+    provider: oci
+    iac_tool: terraform
+    output: ./generated/terraform
+    templates: ./infrastructure/terraform
+
+  client:
+    languages:
+      - python
+      - typescript
+    output: ./generated/clients
+
+# Validation rules
+validation:
+  openapi: true
+  json_schema: true
+  terraform: true
+
+# Deployment configurations
+deployments:
+  local:
+    mode: docker-compose
+    auth: mock
+    database: sqlite
+    instructions: See DEPLOYMENT_GUIDE.md
+
+  oci_vm:
+    mode: compute
+    auth: oci_iam
+    database: sqlite
+    terraform: ./infrastructure/terraform/vm
+    instructions: See DEPLOYMENT_GUIDE.md
+
+# Export configuration
+export:
+  bundle_name: task-manager-sdd-bundle
+  include:
+    - spec/**/*
+    - contracts/**/*
+    - infrastructure/**/*
+    - .speckit/**/*
+    - README.md
+    - DEPLOYMENT_GUIDE.md
+  parameters:
+    oci:
+      - compartment_ocid
+      - tenancy_ocid
+      - region
+      - ssh_public_key
+      - api_fingerprint
+      - user_ocid
+    customizable:
+      - app_name
+      - environment
+      - instance_shape
+      - k8s_node_count
+
+# Workflow automation
+workflows:
+  plan:
+    command: ./.speckit/workflows/plan.sh
+    description: Analyze specs and create implementation plan
+
+  validate:
+    command: ./.speckit/workflows/validate.sh
+    description: Validate all specifications and contracts
+
+  generate:
+    command: ./.speckit/workflows/generate.sh
+    description: Generate code from specifications
+
+  deploy:
+    command: ./.speckit/workflows/deploy.sh
+    description: Deploy to specified target environment
+
+  export:
+    command: ./.speckit/workflows/export.sh
+    description: Create distributable SDD bundle

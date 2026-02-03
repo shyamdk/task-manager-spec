@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://task-manager.example.com/schemas/task-create.json",
+  "title": "TaskCreate",
+  "description": "Schema for creating a new task",
+  "type": "object",
+  "required": ["title", "status"],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Brief description of the task"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 5000,
+      "description": "Detailed task information"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["TODO", "IN_PROGRESS"],
+      "default": "TODO",
+      "description": "Initial task state (cannot create COMPLETED or ARCHIVED tasks)"
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"],
+      "default": "MEDIUM",
+      "description": "Task priority level"
+    },
+    "assignee_ocid": {
+      "type": "string",
+      "pattern": "^ocid1\\.user\\.oc1\\.\\..*",
+      "description": "OCI User OCID to assign the task to"
+    },
+    "due_date": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the task should be completed"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 50
+      },
+      "uniqueItems": true,
+      "maxItems": 20,
+      "description": "List of tags for categorization"
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,540 @@
+openapi: 3.0.3
+info:
+  title: Task Manager API
+  description: |
+    RESTful API for Task Management System with OCI IAM authentication.
+
+    ## Authentication
+    - OCI IAM signed requests (for OCI deployments)
+    - Mock OCID authentication (for local development)
+
+    ## Authorization
+    - Users can only access their own tasks (owner or assignee)
+    - Admin users (via OCI Groups) can access all tasks
+  version: 1.0.0
+  contact:
+    name: Task Manager Team
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local development server
+  - url: https://{oci-vm-ip}/api/v1
+    description: OCI VM deployment
+    variables:
+      oci-vm-ip:
+        default: "example.com"
+  - url: https://{oke-ingress}/api/v1
+    description: OCI OKE deployment
+    variables:
+      oke-ingress:
+        default: "tasks.example.com"
+
+tags:
+  - name: tasks
+    description: Task management operations
+  - name: health
+    description: Health check and system information
+
+paths:
+  /health:
+    get:
+      tags:
+        - health
+      summary: Health check endpoint
+      description: Returns the health status of the API
+      operationId: healthCheck
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "healthy"
+                  version:
+                    type: string
+                    example: "1.0.0"
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /tasks:
+    get:
+      tags:
+        - tasks
+      summary: List tasks
+      description: Retrieve tasks for the authenticated user (owned or assigned)
+      operationId: listTasks
+      security:
+        - OCIAuth: []
+      parameters:
+        - name: status
+          in: query
+          description: Filter by task status
+          schema:
+            type: string
+            enum: [TODO, IN_PROGRESS, COMPLETED, ARCHIVED]
+        - name: priority
+          in: query
+          description: Filter by task priority
+          schema:
+            type: string
+            enum: [LOW, MEDIUM, HIGH, URGENT]
+        - name: assignee_ocid
+          in: query
+          description: Filter by assignee OCID
+          schema:
+            type: string
+        - name: tags
+          in: query
+          description: Filter by tags (comma-separated)
+          schema:
+            type: string
+        - name: due_before
+          in: query
+          description: Filter tasks due before this date
+          schema:
+            type: string
+            format: date-time
+        - name: due_after
+          in: query
+          description: Filter tasks due after this date
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          description: Maximum number of tasks to return
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          description: Number of tasks to skip
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: List of tasks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tasks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Task'
+                  total:
+                    type: integer
+                    description: Total number of tasks matching filters
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    post:
+      tags:
+        - tasks
+      summary: Create a new task
+      description: Create a new task owned by the authenticated user
+      operationId: createTask
+      security:
+        - OCIAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201':
+          description: Task created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /tasks/{task_id}:
+    get:
+      tags:
+        - tasks
+      summary: Get task by ID
+      description: Retrieve a specific task by ID
+      operationId: getTask
+      security:
+        - OCIAuth: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          description: Task UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    put:
+      tags:
+        - tasks
+      summary: Update task
+      description: Update an existing task (owner or assignee only)
+      operationId: updateTask
+      security:
+        - OCIAuth: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          description: Task UUID
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdate'
+      responses:
+        '200':
+          description: Task updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    delete:
+      tags:
+        - tasks
+      summary: Delete task
+      description: Delete a task (owner only)
+      operationId: deleteTask
+      security:
+        - OCIAuth: []
+      parameters:
+        - name: task_id
+          in: path
+          required: true
+          description: Task UUID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Task deleted successfully
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /tasks/summary:
+    get:
+      tags:
+        - tasks
+      summary: Get task summary statistics
+      description: Get aggregate statistics for the authenticated user's tasks
+      operationId: getTaskSummary
+      security:
+        - OCIAuth: []
+      responses:
+        '200':
+          description: Task summary statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    OCIAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: |
+        OCI IAM signed request authentication.
+        For local mode, use format: Bearer mock:<username>
+        For OCI mode, use OCI request signature
+
+  schemas:
+    Task:
+      type: object
+      required:
+        - id
+        - title
+        - status
+        - owner_ocid
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 5000
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS, COMPLETED, ARCHIVED]
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, URGENT]
+          default: MEDIUM
+        owner_ocid:
+          type: string
+          pattern: '^ocid1\.user\.oc1\.\..+'
+        assignee_ocid:
+          type: string
+          nullable: true
+          pattern: '^ocid1\.user\.oc1\.\..+'
+        due_date:
+          type: string
+          format: date-time
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+
+    TaskCreate:
+      type: object
+      required:
+        - title
+        - status
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS]
+          default: TODO
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, URGENT]
+          default: MEDIUM
+        assignee_ocid:
+          type: string
+          pattern: '^ocid1\.user\.oc1\.\..+'
+        due_date:
+          type: string
+          format: date-time
+        tags:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+
+    TaskUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 5000
+        status:
+          type: string
+          enum: [TODO, IN_PROGRESS, COMPLETED, ARCHIVED]
+        priority:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, URGENT]
+        assignee_ocid:
+          type: string
+          nullable: true
+          pattern: '^ocid1\.user\.oc1\.\..+'
+        due_date:
+          type: string
+          format: date-time
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+
+    TaskSummary:
+      type: object
+      properties:
+        total_tasks:
+          type: integer
+        by_status:
+          type: object
+          properties:
+            TODO:
+              type: integer
+            IN_PROGRESS:
+              type: integer
+            COMPLETED:
+              type: integer
+            ARCHIVED:
+              type: integer
+        by_priority:
+          type: object
+          properties:
+            LOW:
+              type: integer
+            MEDIUM:
+              type: integer
+            HIGH:
+              type: integer
+            URGENT:
+              type: integer
+        overdue_count:
+          type: integer
+
+    Error:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "bad_request"
+            message: "Invalid request parameters"
+
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "unauthorized"
+            message: "Authentication required"
+
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "forbidden"
+            message: "You don't have permission to access this resource"
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "not_found"
+            message: "Task not found"
+
+    ValidationError:
+      description: Validation error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "validation_error"
+            message: "Request validation failed"
+            details:
+              title: "Field is required"
+
+    InternalError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "internal_error"
+            message: "An unexpected error occurred"
